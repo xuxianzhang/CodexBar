@@ -107,7 +107,8 @@ interface CodexBarDetailChart {
   kind: "bars" | "line";
   title?: string | null;
   unit?: string | null;
-  points: Array<{ label: string; value: number }>;
+  /** 明细仅允许一层；明细图表中的点不能再带 detail。旧宿主需省略此字段。 */
+  points: Array<{ label: string; value: number; detail?: CodexBarDetailSection | null }>;
 }
 
 interface CodexBarDetailSection {
@@ -302,6 +303,7 @@ interface CodexBarPluginContext {
     /** Older hosts omit this flag and reject the iconProvider snapshot field. */
     readonly supportsIconProvider?: boolean;
     readonly supportsMenuBarItems?: boolean;
+    readonly supportsChartPointDetails?: boolean;
   };
   readonly cache: {
     get<T = unknown>(key: string): T | undefined;

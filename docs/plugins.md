@@ -459,6 +459,22 @@ and a three-letter uppercase currency. Dates are JavaScript `Date` values or ISO
 always scoped to the manifest's instance ID. Data confidence defaults to `unknown`. Details allow at most 8 sections, 24 rows per section, 120 chart points,
 and 120 characters per detail string. Wrong types and limit violations fail the whole fetch instead of truncating it.
 
+宿主声明 `ctx.env.supportsChartPointDetails === true` 时，柱形图中的点还可带 `detail`，
+结构与单个 `details` 节相同，包含 `title`、`rows` 和可选 `chart`。本地插件菜单复用原生子菜单显示它；
+鼠标切换柱子时更新明细，移到子菜单后保留最后选中的项。旧宿主必须省略该字段。
+明细中的图表不能再带下一层 `detail`，行数、点数和字符串仍遵守原来的限制。
+
+```js
+const point = { label: "2026-11-15", value: 200 };
+if (ctx.env.supportsChartPointDetails === true) {
+  point.detail = {
+    title: "2026-11-15",
+    rows: [{ label: "当日 Token", value: "200" }],
+    chart: { kind: "bars", unit: "tokens", points: [{ label: "fictional-model-a", value: 200 }] },
+  };
+}
+```
+
 Detail bar charts show the hovered point’s label, formatted value, and unit. Units named `token` or `tokens` use the shared compact token formatter.
 
 Standard windows (`primary`, `secondary`, and `tertiary`) may include an optional `title`. Generic menu cards and

@@ -107,6 +107,11 @@ extension StatusItemController {
     {
         let snapshot = self.store.snapshots[plugin.manifest.id]
         let error = self.store.errors[plugin.manifest.id]
+        let chartSelection = ProviderDetailChartSelection(sections: snapshot?.details ?? [])
+        let color = UserPluginMenuCardView.tint(for: plugin)
+        let submenu = chartSelection.map {
+            ProviderDetailChartMenuContent.menu(selection: $0, color: color, width: width)
+        }
         return self.makeMenuCardItem(
             UserPluginMenuCardView(
                 plugin: plugin,
@@ -122,12 +127,14 @@ extension StatusItemController {
                         for: plugin.manifest.id,
                         originatingMenuID: nil,
                         originatingMenuInteractionGeneration: nil)
-                }),
+                },
+                onChartPointHover: { chartSelection?.select($0) }),
             id: id ?? "pluginCard:\(plugin.manifest.id.rawValue)",
             width: width,
             heightCacheScope: plugin.manifest.id.rawValue,
             heightCacheFingerprint: UserPluginMenuCardView.fingerprint(
                 snapshot: snapshot, error: error, resetStyle: self.settings.resetTimeDisplayStyle),
+            submenu: submenu,
             containsInteractiveControls: true,
             onClick: onClick)
     }
@@ -255,6 +262,7 @@ struct UserPluginMenuCardView: View {
     let resetStyle: ResetTimeDisplayStyle
     let width: CGFloat
     let onRefresh: () -> Void
+    var onChartPointHover: ((ProviderDetailSection.Chart.Point) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -295,7 +303,10 @@ struct UserPluginMenuCardView: View {
                 if !snapshot.details.isEmpty {
                     Divider()
                     ProviderDetailSectionsContent(
-                        sections: snapshot.details, chartColor: self.tint, paceVisible: self.paceVisible)
+                        sections: snapshot.details,
+                        chartColor: self.tint,
+                        paceVisible: self.paceVisible,
+                        onChartPointHover: self.onChartPointHover)
                 }
                 if let identity = snapshot.identity(for: self.plugin.manifest.id) {
                     self.identity(identity)
@@ -361,7 +372,11 @@ struct UserPluginMenuCardView: View {
     }
 
     private var tint: Color {
-        let color = ProviderColor(hexString: self.plugin.manifest.icon.tint) ?? ProviderColor(hex: 0x6B7280)
+        Self.tint(for: self.plugin)
+    }
+
+    static func tint(for plugin: UserProviderPlugin) -> Color {
+        let color = ProviderColor(hexString: plugin.manifest.icon.tint) ?? ProviderColor(hex: 0x6B7280)
         return Color(red: color.red, green: color.green, blue: color.blue)
     }
 

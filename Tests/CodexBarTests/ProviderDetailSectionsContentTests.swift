@@ -7,6 +7,51 @@ import Testing
 @MainActor
 struct ProviderDetailSectionsContentTests {
     @Test
+    func `侧栏选择跟随日期且无明细的其他图表不会覆盖它`() throws {
+        let first = try Self.dayPoint("2026-11-14", value: 0)
+        let second = try Self.dayPoint("2026-11-15", value: 200)
+        let section = try ProviderDetailSection(chart: .init(kind: .bars, points: [first, second]))
+        let selection = try #require(ProviderDetailChartSelection(sections: [section]))
+        #expect(selection.point == second)
+        selection.select(first)
+        #expect(selection.point == first)
+        try selection.select(.init(label: "其他图表", value: 1))
+        #expect(selection.point == first)
+        #expect(ProviderDetailChartSelection(sections: []) == nil)
+    }
+
+    @Test
+    func `原生鼠标跟踪更新侧栏日期，移出后保留明细供阅读`() throws {
+        let points = try [Self.dayPoint("2026-11-14", value: 0), Self.dayPoint("2026-11-15", value: 200)]
+        let section = try ProviderDetailSection(chart: .init(kind: .bars, points: points))
+        let selection = try #require(ProviderDetailChartSelection(sections: [section]))
+        let view = ProviderDetailSectionsContent(
+            sections: [section], chartColor: .blue, onChartPointHover: { selection.select($0) })
+        let hosting = NSHostingView(rootView: view)
+        _ = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
+        let tracker = try #require(Self.chartTracker(in: hosting))
+        tracker.onMoved?(CGPoint(x: tracker.bounds.width / 4, y: 5))
+        #expect(selection.point == points[0])
+        tracker.onMoved?(CGPoint(x: tracker.bounds.width * 3 / 4, y: 5))
+        #expect(selection.point == points[1])
+        tracker.onMoved?(nil)
+        #expect(selection.point == points[1])
+        let menu = ProviderDetailChartMenuContent.menu(selection: selection, color: .blue, width: 320)
+        #expect(menu.items.count == 1)
+        #expect(menu.items.first?.view?.frame.size == CGSize(width: 320, height: 460))
+    }
+
+    private static func dayPoint(_ date: String, value: Double) throws -> ProviderDetailSection.Chart.Point {
+        try .init(label: date, value: value, detail: .init(
+            title: date, rows: [.init(label: "当日 Token", value: String(Int(value)))]))
+    }
+
+    private static func chartTracker(in view: NSView) -> MouseLocationReader.TrackingView? {
+        if let tracker = view as? MouseLocationReader.TrackingView { return tracker }
+        return view.subviews.lazy.compactMap { Self.chartTracker(in: $0) }.first
+    }
+
+    @Test
     func `snapshot details flow into menu model without affecting empty snapshots`() throws {
         let details = try [Self.section(kind: .bars)]
         let populated = UsageMenuCardView.Model.make(Self.input(details: details))

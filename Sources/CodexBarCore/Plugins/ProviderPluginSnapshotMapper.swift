@@ -154,31 +154,41 @@ enum ProviderPluginSnapshotMapper {
             guard let section = value.element(at: index), section.isObject, !section.isArray else {
                 throw ProviderPluginError.invalidSnapshot("details[\(index)] must be an object")
             }
-            let path = "details[\(index)]"
-            let title = try self.optionalDetailString(section, property: "title", path: path)
-            guard let rowsValue = section.property("rows"), rowsValue.isArray else {
-                throw ProviderPluginError.invalidSnapshot("\(path).rows must be an array")
-            }
-            let rowCount = try self.boundedArrayCount(
-                rowsValue,
-                maximum: ProviderDetailSection.maximumRowsPerSection,
-                path: "\(path).rows")
-            let rows = try (0..<rowCount).map { rowIndex in
-                guard let row = rowsValue.element(at: rowIndex), row.isObject, !row.isArray else {
-                    throw ProviderPluginError.invalidSnapshot("\(path).rows[\(rowIndex)] must be an object")
-                }
-                let rowPath = "\(path).rows[\(rowIndex)]"
-                return try ProviderDetailSection.Row(
-                    label: self.requiredDetailString(row, property: "label", path: rowPath),
-                    value: self.requiredDetailString(row, property: "value", path: rowPath),
-                    secondaryValue: self.optionalDetailString(row, property: "secondaryValue", path: rowPath),
-                    progress: self.detailProgress(row, path: rowPath),
-                    severity: self.detailSeverity(row, path: rowPath),
-                    usageValue: self.optionalFiniteNumber(row, property: "usageValue", path: rowPath))
-            }
-            let chart = try self.detailChart(section, path: path)
-            return try ProviderDetailSection(title: title, rows: rows, chart: chart)
+            return try self.detailSection(section, path: "details[\(index)]", allowsPointDetails: true)
         }
+    }
+
+    private static func detailSection(
+        _ section: any ProviderPluginValue,
+        path: String,
+        allowsPointDetails: Bool) throws -> ProviderDetailSection
+    {
+        guard section.isObject, !section.isArray else {
+            throw ProviderPluginError.invalidSnapshot("\(path) 必须是明细对象")
+        }
+        let title = try self.optionalDetailString(section, property: "title", path: path)
+        guard let rowsValue = section.property("rows"), rowsValue.isArray else {
+            throw ProviderPluginError.invalidSnapshot("\(path).rows 必须是数组")
+        }
+        let rowCount = try self.boundedArrayCount(
+            rowsValue,
+            maximum: ProviderDetailSection.maximumRowsPerSection,
+            path: "\(path).rows")
+        let rows = try (0..<rowCount).map { rowIndex in
+            guard let row = rowsValue.element(at: rowIndex), row.isObject, !row.isArray else {
+                throw ProviderPluginError.invalidSnapshot("\(path).rows[\(rowIndex)] 必须是对象")
+            }
+            let rowPath = "\(path).rows[\(rowIndex)]"
+            return try ProviderDetailSection.Row(
+                label: self.requiredDetailString(row, property: "label", path: rowPath),
+                value: self.requiredDetailString(row, property: "value", path: rowPath),
+                secondaryValue: self.optionalDetailString(row, property: "secondaryValue", path: rowPath),
+                progress: self.detailProgress(row, path: rowPath),
+                severity: self.detailSeverity(row, path: rowPath),
+                usageValue: self.optionalFiniteNumber(row, property: "usageValue", path: rowPath))
+        }
+        let chart = try self.detailChart(section, path: path, allowsPointDetails: allowsPointDetails)
+        return try ProviderDetailSection(title: title, rows: rows, chart: chart)
     }
 
     private static func detailSeverity(
@@ -211,7 +221,8 @@ enum ProviderPluginSnapshotMapper {
 
     private static func detailChart(
         _ section: any ProviderPluginValue,
-        path: String) throws -> ProviderDetailSection.Chart?
+        path: String,
+        allowsPointDetails: Bool) throws -> ProviderDetailSection.Chart?
     {
         guard let chart = section.property("chart"), !chart.isUndefined, !chart.isNull else { return nil }
         guard chart.isObject, !chart.isArray else {
@@ -236,9 +247,18 @@ enum ProviderPluginSnapshotMapper {
                 throw ProviderPluginError.invalidSnapshot("\(chartPath).points[\(pointIndex)] must be an object")
             }
             let pointPath = "\(chartPath).points[\(pointIndex)]"
+            var detail: ProviderDetailSection?
+            if let value = point.property("detail"), !value.isUndefined, !value.isNull {
+                guard allowsPointDetails else {
+                    throw ProviderPluginError.invalidSnapshot("\(pointPath).detail 不能继续嵌套明细")
+                }
+                detail = try self.detailSection(
+                    value, path: "\(pointPath).detail", allowsPointDetails: false)
+            }
             return try ProviderDetailSection.Chart.Point(
                 label: self.requiredDetailString(point, property: "label", path: pointPath),
-                value: self.requiredFiniteNumber(point, property: "value", path: pointPath))
+                value: self.requiredFiniteNumber(point, property: "value", path: pointPath),
+                detail: detail)
         }
         return try ProviderDetailSection.Chart(kind: kind, title: title, unit: unit, points: points)
     }

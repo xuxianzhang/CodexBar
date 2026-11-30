@@ -5,6 +5,7 @@ struct ProviderDetailSectionsContent: View {
     let sections: [ProviderDetailSection]
     let chartColor: Color
     var paceVisible: Bool = true
+    var onChartPointHover: ((ProviderDetailSection.Chart.Point) -> Void)?
     @Environment(\.menuItemHighlighted) private var isHighlighted
 
     var body: some View {
@@ -81,7 +82,8 @@ struct ProviderDetailSectionsContent: View {
                 }
             }
             if let chart = section.chart {
-                ProviderDetailChartContent(chart: chart, color: self.chartColor)
+                ProviderDetailChartContent(
+                    chart: chart, color: self.chartColor, onPointHover: self.onChartPointHover)
             }
         }
     }
@@ -90,12 +92,27 @@ struct ProviderDetailSectionsContent: View {
 struct ProviderDetailChartContent: View {
     let chart: ProviderDetailSection.Chart
     let color: Color
+    var onPointHover: ((ProviderDetailSection.Chart.Point) -> Void)?
     @Environment(\.menuItemHighlighted) private var isHighlighted
     @Environment(\.menuUsageBarSelection) private var selectionOverride
     @State private var localSelection: String?
 
     private var selection: Binding<String?> {
-        self.selectionOverride ?? self.$localSelection
+        Binding(
+            get: {
+                if let selectionOverride = self.selectionOverride { return selectionOverride.wrappedValue }
+                return self.localSelection
+            },
+            set: { id in
+                if let selectionOverride = self.selectionOverride {
+                    selectionOverride.wrappedValue = id
+                } else {
+                    self.localSelection = id
+                }
+                if let id, let index = Int(id), self.chart.points.indices.contains(index) {
+                    self.onPointHover?(self.chart.points[index])
+                }
+            })
     }
 
     private var barPoints: [MenuUsageBarPoint] {

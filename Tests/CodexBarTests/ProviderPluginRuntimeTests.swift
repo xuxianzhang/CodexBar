@@ -7,6 +7,40 @@ import FoundationNetworking
 
 extension ProviderPluginRuntimeTests {
     @Test(arguments: Self.labelValidationEngines)
+    func `两种引擎都声明日期明细能力并保留当日模型图`(engine: ProviderPluginEngineKind) async throws {
+        let runtime = try ProviderPluginRuntime(source: Self.plugin(fetchBody: """
+        if (ctx.env.supportsChartPointDetails !== true) throw new Error("缺少日期明细能力");
+        return {details: [{rows: [], chart: {kind: "bars", points: [{
+          label: "2026-11-15", value: 200,
+          detail: {title: "2026-11-15", rows: [{label: "当日 Token", value: "200"}],
+                   chart: {kind: "bars", points: [{label: "fictional-model-a", value: 200}]}}
+        }]}}]};
+        """), engine: engine)
+        let snapshot = try await runtime.fetchUsage(secrets: ["TEST_KEY": "fixture"])
+        let detail = try #require(snapshot.details.first?.chart?.points.first?.detail)
+        #expect(detail.title == "2026-11-15")
+        #expect(detail.rows.first?.value == "200")
+        #expect(detail.chart?.points.first?.label == "fictional-model-a")
+    }
+
+    @Test(arguments: Self.labelValidationEngines)
+    func `日期明细拒绝错误类型和递归嵌套`(engine: ProviderPluginEngineKind) async throws {
+        for detail in [
+            "42",
+            "{rows:Array(25).fill({label:'用量',value:'1'})}",
+            "{rows:[],chart:{kind:'bars',points:[{label:'模型',value:1,detail:{rows:[]}}]}}",
+        ] {
+            let source = Self.plugin(fetchBody: """
+            return {details:[{rows:[],chart:{kind:'bars',points:[{label:'日期',value:1,detail:\(detail)}]}}]};
+            """)
+            let runtime = try ProviderPluginRuntime(source: source, engine: engine)
+            await #expect(throws: ProviderPluginError.self) {
+                try await runtime.fetchUsage(secrets: ["TEST_KEY": "fixture"])
+            }
+        }
+    }
+
+    @Test(arguments: Self.labelValidationEngines)
     func `standard plugin windows retain validated titles and reset metadata`(
         engine: ProviderPluginEngineKind) async throws
     {

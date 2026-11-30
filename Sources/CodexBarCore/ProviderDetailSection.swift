@@ -137,25 +137,32 @@ public struct ProviderDetailSection: Codable, Equatable, Sendable {
         public struct Point: Codable, Equatable, Sendable {
             public let label: String
             public let value: Double
+            public let detail: ProviderDetailSection?
 
-            public init(label: String, value: Double) throws {
+            public init(label: String, value: Double, detail: ProviderDetailSection? = nil) throws {
                 self.label = try ProviderDetailSection.requiredString(label, path: "chart.point.label")
                 guard value.isFinite else {
                     throw ValidationError("chart.point.value must be finite")
                 }
                 self.value = value
+                guard detail?.chart?.points.contains(where: { $0.detail != nil }) != true else {
+                    throw ValidationError("图表明细不能继续嵌套明细")
+                }
+                self.detail = detail
             }
 
             private enum CodingKeys: String, CodingKey {
                 case label
                 case value
+                case detail
             }
 
             public init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
                 try self.init(
                     label: container.decode(String.self, forKey: .label),
-                    value: container.decode(Double.self, forKey: .value))
+                    value: container.decode(Double.self, forKey: .value),
+                    detail: container.decodeIfPresent(ProviderDetailSection.self, forKey: .detail))
             }
         }
 

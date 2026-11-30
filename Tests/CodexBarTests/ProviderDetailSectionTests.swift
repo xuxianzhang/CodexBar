@@ -4,6 +4,34 @@ import Testing
 
 struct ProviderDetailSectionTests {
     @Test
+    func `日期明细可往返编码，旧缓存仍能解码`() throws {
+        let detail = try ProviderDetailSection(
+            title: "2026-11-15",
+            rows: [ProviderDetailSection.Row(label: "当日 Token", value: "200")],
+            chart: .init(kind: .bars, points: [.init(label: "fictional-model-a", value: 200)]))
+        let point = try ProviderDetailSection.Chart.Point(label: "2026-11-15", value: 200, detail: detail)
+        let decoded = try JSONDecoder().decode(
+            ProviderDetailSection.Chart.Point.self, from: JSONEncoder().encode(point))
+        #expect(decoded == point)
+        let old = try JSONDecoder().decode(
+            ProviderDetailSection.Chart.Point.self, from: Data(#"{"label":"2026-11-15","value":200}"#.utf8))
+        #expect(old.detail == nil)
+    }
+
+    @Test
+    func `日期明细禁止继续嵌套，行数和字符串仍受原限制`() throws {
+        let leaf = try ProviderDetailSection(rows: [.init(label: "用量", value: "1")])
+        let nested = try ProviderDetailSection(
+            chart: .init(kind: .bars, points: [.init(label: "模型", value: 1, detail: leaf)]))
+        #expect(throws: ProviderDetailSection.ValidationError.self) {
+            _ = try ProviderDetailSection.Chart.Point(label: "日期", value: 1, detail: nested)
+        }
+        #expect(throws: ProviderDetailSection.ValidationError.self) {
+            _ = try ProviderDetailSection(rows: Array(repeating: leaf.rows[0], count: 25))
+        }
+    }
+
+    @Test
     func `construction trims strings and preserves valid detail data`() throws {
         let point = try ProviderDetailSection.Chart.Point(label: " Monday ", value: 12.5)
         let chart = try ProviderDetailSection.Chart(
